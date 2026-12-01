@@ -2,6 +2,9 @@
 # Aceita páginas de evento ou de sessão da Ticketline.
 https://www.ticketline.pt/evento/megadeth-106891/sessao/128289_30_1807639200
 https://www.ticketline.pt/evento/mastodon-the-poisonous-weapons-tour-2027-110200
+# NOS Alive 27 - bilhete diário 9 jul 2027
+https://www.ticketline.pt/evento/nos-alive-27-bilhete-diario-107325/sessao/128699_234_1815148800
+https://www.ticketline.pt/evento/till-lindemann-world-tour-2027-109301/sessao/130623_30_1825619400
 
 # Blueticket: bloqueado por fila Queue-it (anti-bot) — verificar à mão.
 # https://blueticket.meo.pt/pt/event/16967/purchase
