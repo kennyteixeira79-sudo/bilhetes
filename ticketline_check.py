@@ -9,7 +9,8 @@ A variação é calculada face a anterior.json (um relatório no formato de ulti
 historico.json fica só como base antiga). O histórico vive na base de dados da página
 "Histórico de bilhetes" (ver README).
 
-eventos.txt: um URL por linha (página de evento ou de sessão da Ticketline).
+eventos.txt: um URL por linha (página de evento ou de sessão da Ticketline, ou
+página "Escolha do Sector" da BOL).
 Opcionalmente "URL | Nome curto" para dar nome ao espetáculo.
 
 Saída: um bloco legível por espetáculo e, no fim, uma linha "RESUMO: ..." pronta
@@ -41,10 +42,11 @@ HISTORY_KEEP = 60
 LISBON = ZoneInfo("Europe/Lisbon")
 
 
-def fetch(url):
+def fetch(url, want_url=False):
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+        body = r.read().decode("utf-8", "replace")
+        return (body, r.geturl()) if want_url else body
 
 
 def text(fragment):
@@ -85,7 +87,47 @@ def read_session(url, alias):
     return {"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": zones}
 
 
+BOL_URL_RE = re.compile(r"/Comprar/Bilhetes/(\d+)/(\d+)")
+BOL_ROW_RE = re.compile(r'<tr class="([^"]*)" title="([^"]*)" data-sector="(\d+)"[^>]*>(.*?)</tr>', re.S)
+
+
+def read_bol(url, alias):
+    """BOL: tabela de sectores + contagem de lugares livres no mapa de cada sector.
+    Sectores sem mapa (plateia em pé) só dizem livre/esgotado: lugares = None."""
+    m = BOL_URL_RE.search(url)
+    if not m:
+        raise ValueError("link BOL não suportado (usa o link da página 'Escolha do Sector')")
+    base = f"https://www.bol.pt/Comprar/Bilhetes/{m.group(1)}/{m.group(2)}"
+    page = fetch(base + "/Sectores")
+    og = re.search(r'og:title" content="([^"]*)"', page)
+    name = alias or (zone_name(html.unescape(og.group(1)).split(" - ")[0]) if og else "?")
+    d = DATE_RE.search(text(page))
+    sort_key, label = (9999, 99, 99), ""
+    if d and d.group(2).lower() in MONTHS:
+        day, mon, year = int(d.group(1)), MONTHS.index(d.group(2).lower()) + 1, int(d.group(3))
+        sort_key, label = (year, mon, day), f"{day} {MONTHS[mon - 1]}"
+    zones, seen = [], set()
+    for cls, title, sector, body in BOL_ROW_RE.findall(page):
+        if sector in seen:
+            continue
+        seen.add(sector)
+        cells = [text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", body, re.S)]
+        pm = re.search(r"(\d+),(\d{2})", " ".join(cells))
+        price = float(f"{pm.group(1)}.{pm.group(2)}") if pm else None
+        n = 0
+        if "disponivel" in cls:
+            seats, final = fetch(f"{base}/{sector}/Lugares", want_url=True)
+            n = None if final.rstrip("/").endswith("Sectores") else len(re.findall(r'class=" lugar livre[ "]', seats))
+        zones.append({"zona": zone_name(html.unescape(title)), "lugares": n, "preco": price})
+    if not zones:
+        raise ValueError("nenhum sector encontrado na BOL")
+    return {"url": base, "chave": f"bol_{m.group(1)}_{m.group(2)}", "nome": name,
+            "data": label, "ordem": sort_key, "zonas": zones}
+
+
 def expand(url, alias):
+    if urlparse(url).netloc == "www.bol.pt":
+        return [read_bol(url, alias)]
     if urlparse(url).netloc != "www.ticketline.pt":
         raise ValueError(f"site não suportado ({urlparse(url).netloc})")
     if "/sessao/" in url:
@@ -112,6 +154,10 @@ def session_key(url):
     return url.rstrip("/").rsplit("/", 1)[-1]
 
 
+def show_key(s):
+    return s.get("chave") or session_key(s["url"])
+
+
 def load_previous():
     try:
         hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
@@ -128,7 +174,7 @@ def load_previous():
 
 
 def delta_str(now, before):
-    if before is None:
+    if before is None or now is None:
         return ""
     d = now - before
     return " (=)" if d == 0 else f" ({'+' if d > 0 else '−'}{abs(d)})"
@@ -155,7 +201,7 @@ def main(argv):
         print("Sem relatório anterior: variação a partir do próximo.")
 
     for s in shows:
-        before = prev_map.get(session_key(s["url"]), {})
+        before = prev_map.get(show_key(s), {})
         print(f"\n{s['nome']} | {s['data']}\n  {s['url']}")
         if not s["zonas"]:
             errors.append(f"{s['nome']}: nenhuma zona encontrada")
@@ -165,20 +211,28 @@ def main(argv):
         for z in s["zonas"]:
             n, b = z["lugares"], before.get(z["zona"])
             price = f"{z['preco']:.2f}€".replace(".", ",") if isinstance(z["preco"], (int, float)) else "?"
-            status = f"{n} lugares" if n else "ESGOTADO"
-            print(f"  {z['zona']:<25} {price:>9}  {status}{delta_str(n, b)}")
-            if n:
+            status = "disponível (sem nº)" if n is None else f"{n} lugares" if n else "ESGOTADO"
+            print(f"  {z['zona']:<30} {price:>9}  {status}{delta_str(n, b)}")
+            if n or n is None:
                 available.append((z["zona"], n, b))
             else:
                 sold_out = True
         any_av = any_av or bool(available)
         if not available:
             body = "esgotado"
-        elif len(s["zonas"]) == 1:
+        elif len(s["zonas"]) == 1 and available[0][1] is not None:
             zn, n, b = available[0]
             body = f"{n} lugares{delta_str(n, b)}"
+        elif len(available) > 4:  # muitas zonas: total dos lugares contados
+            counted = [(n, b) for _, n, b in available if n is not None]
+            tot = sum(n for n, _ in counted)
+            tot_b = sum(b for _, b in counted) if counted and all(b is not None for _, b in counted) else None
+            body = f"{tot} lugares{delta_str(tot, tot_b)}"
+            extra = sum(1 for _, n, _ in available if n is None)
+            if extra:
+                body += f" + {extra} zona{'s' if extra > 1 else ''} sem contagem"
         else:
-            body = ", ".join(f"{zn} {n}{delta_str(n, b)}" for zn, n, b in available)
+            body = ", ".join(f"{zn} disponível" if n is None else f"{zn} {n}{delta_str(n, b)}" for zn, n, b in available)
             if sold_out:
                 body += " (resto esgotado)"
         blocks.append(f"🎸 {s['nome'].upper()} {s['data']} → {body}")
@@ -190,8 +244,8 @@ def main(argv):
 
     if save and shows:
         snap = {"quando": now.isoformat(timespec="seconds"),
-                "sessoes": {session_key(s["url"]): {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows},
-                "nomes": {session_key(s["url"]): f"{s['nome']} · {s['data']}" for s in shows}}
+                "sessoes": {show_key(s): {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows},
+                "nomes": {show_key(s): f"{s['nome']} · {s['data']}" for s in shows}}
         LATEST_FILE.write_text(json.dumps(snap, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"DOC_ID: {now:%Y-%m-%dT%H-%M-%SZ}")
 

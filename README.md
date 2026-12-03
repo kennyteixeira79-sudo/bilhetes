@@ -22,3 +22,9 @@ As tarefas agendadas não podem fazer push para o GitHub, por isso o histórico 
 da página "Histórico de bilhetes" (https://claude.ai/artifact/R9gHcCz5ibhM97AEbogsfS), coleção `relatorios`.
 Cada execução: lê o relatório mais recente para `anterior.json`, corre o script e grava `ultimo.json`
 como novo documento (id = linha `DOC_ID:` da saída).
+
+## BOL (www.bol.pt)
+
+Usa o link da página "Escolha do Sector" (`/Comprar/Bilhetes/<evento>/<sessão>/Sectores`). O script conta os
+lugares livres no mapa de cada sector; sectores sem mapa (plateia em pé, alguns balcões) só dizem
+"disponível" ou "esgotado". No resumo, espetáculos com mais de 4 zonas aparecem como total de lugares contados.
