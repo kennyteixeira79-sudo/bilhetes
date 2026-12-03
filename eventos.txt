@@ -8,3 +8,4 @@ https://www.ticketline.pt/evento/till-lindemann-world-tour-2027-109301/sessao/13
 
 # Blueticket: bloqueado por fila Queue-it (anti-bot) — verificar à mão.
 # https://blueticket.meo.pt/pt/event/16967/purchase
+# https://blueticket.meo.pt/pt/event/16950/bruno-mars-the-romantic-tour  (Bruno Mars)
