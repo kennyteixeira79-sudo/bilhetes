@@ -27,4 +27,4 @@ como novo documento (id = linha `DOC_ID:` da saída).
 
 Usa o link da página "Escolha do Sector" (`/Comprar/Bilhetes/<evento>/<sessão>/Sectores`). O script conta os
 lugares livres no mapa de cada sector; sectores sem mapa (plateia em pé, alguns balcões) só dizem
-"disponível" ou "esgotado". No resumo, espetáculos com mais de 4 zonas aparecem como total de lugares contados.
+"disponível" ou "esgotado". Zonas de camarotes são ignoradas (EXCLUDE_ZONES_RE no script). No resumo, espetáculos com mais de 4 zonas aparecem como total de lugares contados.

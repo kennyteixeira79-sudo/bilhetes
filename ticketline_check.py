@@ -39,6 +39,7 @@ HISTORY_FILE = HERE / "historico.json"
 PREVIOUS_FILE = HERE / "anterior.json"
 LATEST_FILE = HERE / "ultimo.json"
 HISTORY_KEEP = 60
+EXCLUDE_ZONES_RE = re.compile(r"^camarote", re.I)  # zonas que não interessam (ex.: camarotes)
 LISBON = ZoneInfo("Europe/Lisbon")
 
 
@@ -80,6 +81,8 @@ def read_session(url, alias):
     zones = []
     for raw in ZONE_INFO_RE.findall(page):
         z = json.loads(html.unescape(raw))
+        if EXCLUDE_ZONES_RE.search(z.get("name", "").strip()):
+            continue
         price = (z.get("seats_price") or {}).get("total_amount")
         zones.append({"zona": zone_name(z.get("name", "?")),
                       "lugares": int(z.get("seats_available") or 0),
@@ -108,7 +111,7 @@ def read_bol(url, alias):
         sort_key, label = (year, mon, day), f"{day} {MONTHS[mon - 1]}"
     zones, seen = [], set()
     for cls, title, sector, body in BOL_ROW_RE.findall(page):
-        if sector in seen:
+        if sector in seen or EXCLUDE_ZONES_RE.search(html.unescape(title).strip()):
             continue
         seen.add(sector)
         cells = [text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", body, re.S)]
