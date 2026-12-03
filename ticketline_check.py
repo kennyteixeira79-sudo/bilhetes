@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Relatório diário de disponibilidade de bilhetes (Ticketline).
+"""Relatório de disponibilidade de bilhetes (Ticketline), com variação face ao relatório anterior.
 
 Uso:
-  python3 ticketline_check.py                 # lê os URLs de eventos.txt (ao lado do script)
-  python3 ticketline_check.py URL [URL ...]   # verifica só estes URLs
+  python3 ticketline_check.py              # lê eventos.txt, compara com historico.json e atualiza-o
+  python3 ticketline_check.py --no-save    # compara mas não grava o histórico
 
-Aceita páginas de sessão (.../sessao/...) e de evento da Ticketline; numa
-página de evento verifica todas as sessões listadas.
-Preços = valor facial (sem a taxa da Ticketline).
+eventos.txt: um URL por linha (página de evento ou de sessão da Ticketline).
+Opcionalmente "URL | Nome curto" para dar nome ao espetáculo.
+
+Saída: um bloco legível por espetáculo e, no fim, uma linha "RESUMO: ..." pronta
+para notificação/email. Preços = valor facial (sem a taxa da Ticketline).
 Exit code: 0 = alguma zona disponível; 1 = tudo esgotado; 2 = algum erro/URL não suportado.
 """
 import html
@@ -15,13 +17,22 @@ import json
 import re
 import sys
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 ZONE_INFO_RE = re.compile(r"data-zone-info='([^']*)'")
 SESSION_LINK_RE = re.compile(r'href="(/evento/[^"]+/sessao/[^"]+)"')
-DEFAULT_LIST = Path(__file__).with_name("eventos.txt")
+DATE_RE = re.compile(r"(\d{1,2}) (\w{3}) (\d{4})")
+MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+SMALL_WORDS = {"em", "de", "do", "da", "dos", "das", "e"}
+HERE = Path(__file__).parent
+EVENTS_FILE = HERE / "eventos.txt"
+HISTORY_FILE = HERE / "historico.json"
+HISTORY_KEEP = 60
+LISBON = ZoneInfo("Europe/Lisbon")
 
 
 def fetch(url):
@@ -34,66 +45,139 @@ def text(fragment):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
 
 
-def title_of(page, fallback):
+def zone_name(raw):
+    words = raw.strip().split()
+    out = []
+    for i, w in enumerate(words):
+        lw = w.lower()
+        out.append(lw if i and lw in SMALL_WORDS else lw[:1].upper() + lw[1:])
+    return " ".join(out)
+
+
+def parse_title(page, alias):
     m = re.search(r"<title>(.*?)</title>", page, re.S)
-    return text(m.group(1)).replace("Bilhetes ", "").replace(" - Ticketline", "") if m else fallback
+    title = text(m.group(1)).replace("Bilhetes ", "").replace(" - Ticketline", "") if m else ""
+    name = alias or title.split(" | ")[0].strip() or "?"
+    d = DATE_RE.search(title)
+    sort_key, label = (9999, 99, 99), ""
+    if d and d.group(2).lower() in MONTHS:
+        day, mon, year = int(d.group(1)), MONTHS.index(d.group(2).lower()) + 1, int(d.group(3))
+        sort_key, label = (year, mon, day), f"{day} {MONTHS[mon - 1]}"
+    return name, label, sort_key
 
 
-def report_session(url):
-    """Imprime as zonas de uma sessão. Devolve (tem_disponivel, ok)."""
+def read_session(url, alias):
     page = fetch(url)
-    zones = [json.loads(html.unescape(z)) for z in ZONE_INFO_RE.findall(page)]
-    print(f"\n{title_of(page, url)}\n  {url}")
-    if not zones:
-        print("  ! nenhuma zona encontrada (layout mudou ou sessão sem venda online)")
-        return False, False
-    total = 0
-    for z in zones:
-        n = z.get("seats_available") or 0
-        total += n
+    name, label, sort_key = parse_title(page, alias)
+    zones = []
+    for raw in ZONE_INFO_RE.findall(page):
+        z = json.loads(html.unescape(raw))
         price = (z.get("seats_price") or {}).get("total_amount")
-        price = f"{price:.2f}€".replace(".", ",") if isinstance(price, (int, float)) else "?"
-        status = f"{n} lugares" if n else "ESGOTADO"
-        print(f"  {z.get('name', '?'):<25} {price:>9}  {status}")
-    return total > 0, True
+        zones.append({"zona": zone_name(z.get("name", "?")),
+                      "lugares": int(z.get("seats_available") or 0),
+                      "preco": price})
+    return {"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": zones}
 
 
-def check(url):
-    host = urlparse(url).netloc
-    if host != "www.ticketline.pt":
-        print(f"\n{url}\n  ! site não suportado ({host})")
-        return False, False
+def expand(url, alias):
+    if urlparse(url).netloc != "www.ticketline.pt":
+        raise ValueError(f"site não suportado ({urlparse(url).netloc})")
     if "/sessao/" in url:
-        return report_session(url)
+        return [read_session(url, alias)]
     page = fetch(url)
     sessions = sorted({urljoin(url, s) for s in SESSION_LINK_RE.findall(page)})
     if not sessions:
-        print(f"\n{title_of(page, url)}\n  {url}\n  ! nenhuma sessão à venda encontrada")
-        return False, False
-    any_av, all_ok = False, True
-    for s in sessions:
-        av, ok = report_session(s)
-        any_av, all_ok = any_av or av, all_ok and ok
-    return any_av, all_ok
+        raise ValueError("nenhuma sessão à venda encontrada")
+    return [read_session(s, alias) for s in sessions]
 
 
-def load_urls(argv):
-    if argv:
-        return argv
-    lines = DEFAULT_LIST.read_text(encoding="utf-8").splitlines()
-    return [l.strip() for l in lines if l.strip() and not l.lstrip().startswith("#")]
+def load_events():
+    out = []
+    for line in EVENTS_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        url, _, alias = line.partition("|")
+        out.append((url.strip(), alias.strip() or None))
+    return out
+
+
+def load_previous():
+    try:
+        hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        return hist, (hist[-1] if hist else None)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return [], None
+
+
+def delta_str(now, before):
+    if before is None:
+        return ""
+    d = now - before
+    return " (=)" if d == 0 else f" ({'+' if d > 0 else '−'}{abs(d)})"
 
 
 def main(argv):
-    any_av, all_ok = False, True
-    for url in load_urls(argv):
+    save = "--no-save" not in argv
+    hist, prev = load_previous()
+    prev_map = (prev or {}).get("sessoes", {})
+    shows, errors = [], []
+    for url, alias in load_events():
         try:
-            av, ok = check(url)
-        except Exception as e:  # noqa: BLE001 - reportar e continuar com os restantes
-            print(f"\n{url}\n  ! erro: {e}")
-            av, ok = False, False
-        any_av, all_ok = any_av or av, all_ok and ok
-    if not all_ok:
+            shows.extend(expand(url, alias))
+        except Exception as e:  # noqa: BLE001 - reportar e continuar
+            errors.append(f"{alias or url}: {e}")
+
+    shows.sort(key=lambda s: tuple(s["ordem"]))
+    now = datetime.now(timezone.utc)
+    blocks, any_av = [], False
+    if prev:
+        since = datetime.fromisoformat(prev["quando"]).astimezone(LISBON)
+        print(f"Variação face ao relatório de {since:%d/%m %H:%M} (Lisboa)")
+    else:
+        print("Sem relatório anterior: variação a partir do próximo.")
+
+    for s in shows:
+        before = prev_map.get(s["url"], {})
+        print(f"\n{s['nome']} | {s['data']}\n  {s['url']}")
+        if not s["zonas"]:
+            errors.append(f"{s['nome']}: nenhuma zona encontrada")
+            print("  ! nenhuma zona encontrada")
+            continue
+        available, sold_out = [], False
+        for z in s["zonas"]:
+            n, b = z["lugares"], before.get(z["zona"])
+            price = f"{z['preco']:.2f}€".replace(".", ",") if isinstance(z["preco"], (int, float)) else "?"
+            status = f"{n} lugares" if n else "ESGOTADO"
+            print(f"  {z['zona']:<25} {price:>9}  {status}{delta_str(n, b)}")
+            if n:
+                available.append((z["zona"], n, b))
+            else:
+                sold_out = True
+        any_av = any_av or bool(available)
+        if not available:
+            body = "esgotado"
+        elif len(s["zonas"]) == 1:
+            zn, n, b = available[0]
+            body = f"{n} lugares{delta_str(n, b)}"
+        else:
+            body = ", ".join(f"{zn} {n}{delta_str(n, b)}" for zn, n, b in available)
+            if sold_out:
+                body += " (resto esgotado)"
+        blocks.append(f"🎸 {s['nome'].upper()} {s['data']} → {body}")
+
+    resumo = " ".join(blocks)
+    if errors:
+        resumo = "⚠ Erro: " + "; ".join(errors) + (" " + resumo if resumo else "")
+    print(f"\nRESUMO: {resumo}")
+
+    if save and shows:
+        snap = {"quando": now.isoformat(timespec="seconds"),
+                "sessoes": {s["url"]: {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows}}
+        hist = (hist + [snap])[-HISTORY_KEEP:]
+        HISTORY_FILE.write_text(json.dumps(hist, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    if errors:
         return 2
     return 0 if any_av else 1
 

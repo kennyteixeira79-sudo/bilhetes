@@ -4,10 +4,12 @@ Relatório de disponibilidade por zona para espetáculos da Ticketline.
 
 ```
 python3 ticketline_check.py              # verifica os URLs de eventos.txt
-python3 ticketline_check.py URL [URL...] # verifica só estes URLs
+python3 ticketline_check.py --no-save    # mostra a variação sem gravar o histórico
 ```
 
 - `eventos.txt`: um URL por linha (página de evento ou de sessão da Ticketline). Linhas com `#` são ignoradas.
+  Opcional: `URL | Nome curto` para dar nome ao espetáculo no relatório.
+- `historico.json`: números de cada relatório (últimos 60), usados para mostrar a variação `(+n)`/`(−n)` face ao anterior.
 - Preços mostrados = valor facial (sem a taxa da Ticketline).
 - Exit code: 0 = há lugares; 1 = tudo esgotado; 2 = erro ou URL não suportado.
 - Sem dependências (só Python 3).
