@@ -2,11 +2,12 @@
 """Relatório de disponibilidade de bilhetes (Ticketline), com variação face ao relatório anterior.
 
 Uso:
-  python3 ticketline_check.py              # lê eventos.txt, compara com historico.json e atualiza-o
-  python3 ticketline_check.py --no-save    # compara mas não grava o histórico
+  python3 ticketline_check.py              # lê eventos.txt, compara com anterior.json e grava ultimo.json
+  python3 ticketline_check.py --no-save    # compara mas não grava ultimo.json
 
-Se existir anterior.json (um relatório no formato de ultimo.json), a variação é
-calculada face a ele em vez de historico.json. Cada execução grava ultimo.json.
+A variação é calculada face a anterior.json (um relatório no formato de ultimo.json;
+historico.json fica só como base antiga). O histórico vive na base de dados da página
+"Histórico de bilhetes" (ver README).
 
 eventos.txt: um URL por linha (página de evento ou de sessão da Ticketline).
 Opcionalmente "URL | Nome curto" para dar nome ao espetáculo.
@@ -191,8 +192,6 @@ def main(argv):
         snap = {"quando": now.isoformat(timespec="seconds"),
                 "sessoes": {session_key(s["url"]): {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows},
                 "nomes": {session_key(s["url"]): f"{s['nome']} · {s['data']}" for s in shows}}
-        hist = (hist + [snap])[-HISTORY_KEEP:]
-        HISTORY_FILE.write_text(json.dumps(hist, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         LATEST_FILE.write_text(json.dumps(snap, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"DOC_ID: {now:%Y-%m-%dT%H-%M-%SZ}")
 
