@@ -7,5 +7,5 @@ https://www.ticketline.pt/evento/nos-alive-27-bilhete-diario-107325/sessao/12869
 https://www.ticketline.pt/evento/till-lindemann-world-tour-2027-109301/sessao/130623_30_1825619400
 
 # Blueticket: bloqueado por fila Queue-it (anti-bot) — verificar à mão.
-# https://blueticket.meo.pt/pt/event/16967/purchase
+# https://blueticket.meo.pt/pt/event/16967/purchase (Sérgio Godinho · MEO Arena · 9 out 2027)
 # https://blueticket.meo.pt/pt/event/16950/bruno-mars-the-romantic-tour  (Bruno Mars)
