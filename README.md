@@ -15,3 +15,10 @@ python3 ticketline_check.py --no-save    # mostra a variação sem gravar o hist
 - Sem dependências (só Python 3).
 
 Blueticket não é suportado: as páginas estão atrás de uma fila Queue-it.
+
+## Histórico na nuvem
+
+As tarefas agendadas não podem fazer push para o GitHub, por isso o histórico vive na base de dados
+da página "Histórico de bilhetes" (https://claude.ai/artifact/R9gHcCz5ibhM97AEbogsfS), coleção `relatorios`.
+Cada execução: lê o relatório mais recente para `anterior.json`, corre o script e grava `ultimo.json`
+como novo documento (id = linha `DOC_ID:` da saída).

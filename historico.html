@@ -1,0 +1,78 @@
+<title>Histórico de bilhetes</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--muted:#6b6b66;--card:#fff;--line:#e4e3dc;--down:#c2410c;--up:#15803d;--accent:#7c3aed}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--fg:#ecebe4;--muted:#9c9b94;--card:#1e1e1c;--line:#33332f;--down:#fb923c;--up:#4ade80;--accent:#a78bfa}}
+:root[data-theme="dark"]{--bg:#141413;--fg:#ecebe4;--muted:#9c9b94;--card:#1e1e1c;--line:#33332f;--down:#fb923c;--up:#4ade80;--accent:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:middle}
+td.n{text-align:right;white-space:nowrap}
+td.sp{width:96px}
+.d-down{color:var(--down)}.d-up{color:var(--up)}.d-eq{color:var(--muted)}
+.esg{color:var(--muted);font-style:italic}
+.empty{color:var(--muted);text-align:center;padding:32px 0}
+svg{display:block}
+</style>
+<main>
+  <h1>Histórico de bilhetes</h1>
+  <p class="sub" id="sub">A carregar…</p>
+  <div id="list"></div>
+</main>
+<script>
+(async () => {
+  const sub = document.getElementById("sub"), list = document.getElementById("list");
+  const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const fmt = iso => new Date(iso).toLocaleString("pt-PT", {timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+  const timer = setTimeout(() => { sub.textContent = "Ainda sem resposta da base de dados."; }, 10000);
+  const db = await claude.use("db");
+  if (!db) { clearTimeout(timer); sub.textContent = "Base de dados indisponível nesta vista."; return; }
+
+  function spark(vals) {
+    const w = 96, h = 26, pts = vals.filter(v => v != null);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", w); svg.setAttribute("height", h); svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    if (pts.length < 2) return svg;
+    const max = Math.max(...pts), min = Math.min(...pts), span = max - min || 1;
+    const step = w / (vals.length - 1);
+    const d = vals.map((v, i) => v == null ? null : `${(i * step).toFixed(1)},${(h - 3 - (v - min) / span * (h - 6)).toFixed(1)}`).filter(Boolean);
+    const pl = document.createElementNS(svg.namespaceURI, "polyline");
+    pl.setAttribute("points", d.join(" ")); pl.setAttribute("fill", "none");
+    pl.setAttribute("stroke", "var(--accent)"); pl.setAttribute("stroke-width", "2"); pl.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(pl); return svg;
+  }
+
+  function render(snap) {
+    clearTimeout(timer);
+    const reps = snap.docs.map(d => d.data()).filter(r => r && r.quando && r.sessoes).sort((a, b) => a.quando.localeCompare(b.quando));
+    list.replaceChildren();
+    if (!reps.length) { sub.textContent = ""; list.appendChild(el("p", "empty", "Ainda não há relatórios guardados.")); return; }
+    const last = reps[reps.length - 1], prev = reps[reps.length - 2];
+    sub.textContent = `${reps.length} relatório(s). Último: ${fmt(last.quando)}` + (prev ? ` · variação face a ${fmt(prev.quando)}` : "");
+    for (const [key, zonas] of Object.entries(last.sessoes)) {
+      const card = el("section", "card");
+      card.appendChild(el("h2", null, (last.nomes && last.nomes[key]) || key));
+      const tb = el("table");
+      for (const [zona, n] of Object.entries(zonas)) {
+        const tr = el("tr");
+        tr.appendChild(el("td", null, zona));
+        tr.appendChild(el("td", "n" + (n ? "" : " esg"), n ? `${n}` : "esgotado"));
+        const b = prev && prev.sessoes[key] ? prev.sessoes[key][zona] : undefined;
+        let cls = "n d-eq", txt = "";
+        if (b != null) { const d = n - b; txt = d === 0 ? "=" : (d > 0 ? "+" : "−") + Math.abs(d); cls = "n " + (d < 0 ? "d-down" : d > 0 ? "d-up" : "d-eq"); }
+        tr.appendChild(el("td", cls, txt));
+        const sp = el("td", "sp"); sp.appendChild(spark(reps.map(r => r.sessoes[key] ? r.sessoes[key][zona] ?? null : null)));
+        tr.appendChild(sp); tb.appendChild(tr);
+      }
+      card.appendChild(tb); list.appendChild(card);
+    }
+  }
+
+  db.collection("relatorios").orderBy("quando").limit(200).onSnapshot(render, e => { clearTimeout(timer); sub.textContent = "Erro ao ler dados: " + e.code; });
+})();
+</script>

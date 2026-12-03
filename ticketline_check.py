@@ -5,6 +5,9 @@ Uso:
   python3 ticketline_check.py              # lê eventos.txt, compara com historico.json e atualiza-o
   python3 ticketline_check.py --no-save    # compara mas não grava o histórico
 
+Se existir anterior.json (um relatório no formato de ultimo.json), a variação é
+calculada face a ele em vez de historico.json. Cada execução grava ultimo.json.
+
 eventos.txt: um URL por linha (página de evento ou de sessão da Ticketline).
 Opcionalmente "URL | Nome curto" para dar nome ao espetáculo.
 
@@ -31,6 +34,8 @@ SMALL_WORDS = {"em", "de", "do", "da", "dos", "das", "e"}
 HERE = Path(__file__).parent
 EVENTS_FILE = HERE / "eventos.txt"
 HISTORY_FILE = HERE / "historico.json"
+PREVIOUS_FILE = HERE / "anterior.json"
+LATEST_FILE = HERE / "ultimo.json"
 HISTORY_KEEP = 60
 LISBON = ZoneInfo("Europe/Lisbon")
 
@@ -102,12 +107,23 @@ def load_events():
     return out
 
 
+def session_key(url):
+    return url.rstrip("/").rsplit("/", 1)[-1]
+
+
 def load_previous():
     try:
         hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-        return hist, (hist[-1] if hist else None)
     except (FileNotFoundError, json.JSONDecodeError):
-        return [], None
+        hist = []
+    prev = hist[-1] if hist else None
+    try:
+        prev = json.loads(PREVIOUS_FILE.read_text(encoding="utf-8")) or prev
+    except FileNotFoundError:
+        pass
+    if prev:  # aceita registos antigos indexados pelo URL
+        prev["sessoes"] = {session_key(k): v for k, v in prev.get("sessoes", {}).items()}
+    return hist, prev
 
 
 def delta_str(now, before):
@@ -138,7 +154,7 @@ def main(argv):
         print("Sem relatório anterior: variação a partir do próximo.")
 
     for s in shows:
-        before = prev_map.get(s["url"], {})
+        before = prev_map.get(session_key(s["url"]), {})
         print(f"\n{s['nome']} | {s['data']}\n  {s['url']}")
         if not s["zonas"]:
             errors.append(f"{s['nome']}: nenhuma zona encontrada")
@@ -173,9 +189,12 @@ def main(argv):
 
     if save and shows:
         snap = {"quando": now.isoformat(timespec="seconds"),
-                "sessoes": {s["url"]: {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows}}
+                "sessoes": {session_key(s["url"]): {z["zona"]: z["lugares"] for z in s["zonas"]} for s in shows},
+                "nomes": {session_key(s["url"]): f"{s['nome']} · {s['data']}" for s in shows}}
         hist = (hist + [snap])[-HISTORY_KEEP:]
         HISTORY_FILE.write_text(json.dumps(hist, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        LATEST_FILE.write_text(json.dumps(snap, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"DOC_ID: {now:%Y-%m-%dT%H-%M-%SZ}")
 
     if errors:
         return 2
