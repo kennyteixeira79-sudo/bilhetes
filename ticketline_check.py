@@ -39,7 +39,7 @@ HISTORY_FILE = HERE / "historico.json"
 PREVIOUS_FILE = HERE / "anterior.json"
 LATEST_FILE = HERE / "ultimo.json"
 HISTORY_KEEP = 60
-EXCLUDE_ZONES_RE = re.compile(r"^camarote", re.I)  # zonas que não interessam (ex.: camarotes)
+EXCLUDE_ZONES_RE = re.compile(r"^(camarote|mobilidade condicionada)", re.I)  # zonas que não interessam
 LISBON = ZoneInfo("Europe/Lisbon")
 
 
