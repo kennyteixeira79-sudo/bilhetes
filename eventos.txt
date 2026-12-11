@@ -4,7 +4,4 @@ https://www.ticketline.pt/evento/mastodon-the-poisonous-weapons-tour-2027-110200
 # NOS Alive 27 - bilhete diário 9 jul 2027
 https://www.ticketline.pt/evento/nos-alive-27-bilhete-diario-107325/sessao/128699_234_1815148800 | NOS Alive
 https://www.ticketline.pt/evento/till-lindemann-world-tour-2027-109301/sessao/130623_30_1825619400
-
-# Blueticket: bloqueado por fila Queue-it (anti-bot) — verificar à mão.
-# https://blueticket.meo.pt/pt/event/16967/purchase (Sérgio Godinho · MEO Arena · 9 out 2027)
-# https://blueticket.meo.pt/pt/event/16950/bruno-mars-the-romantic-tour  (Bruno Mars)
+https://www.ticketline.pt/evento/meshuggah-109503/sessao/130823_30_1824231600
