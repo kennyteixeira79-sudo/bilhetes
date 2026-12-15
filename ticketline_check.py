@@ -137,8 +137,11 @@ def expand(url, alias):
         return [read_session(url, alias)]
     page = fetch(url)
     sessions = sorted({urljoin(url, s) for s in SESSION_LINK_RE.findall(page)})
-    if not sessions:
-        raise ValueError("nenhuma sessão à venda encontrada")
+    if not sessions:  # evento anunciado mas ainda sem venda: não é erro
+        name, label, sort_key = parse_title(page, alias)
+        m = re.search(r"VENDA\s*(\d{2}/\d{2})/\d{4}", text(page))
+        note = f"ainda não está à venda (abre a {m.group(1)})" if m else "ainda sem sessões à venda"
+        return [{"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": [], "sem_venda": note}]
     return [read_session(s, alias) for s in sessions]
 
 
@@ -206,6 +209,10 @@ def main(argv):
     for s in shows:
         before = prev_map.get(show_key(s), {})
         print(f"\n{s['nome']} | {s['data']}\n  {s['url']}")
+        if s.get("sem_venda"):
+            print(f"  {s['sem_venda']}")
+            blocks.append(f"🎸 {' '.join(filter(None, [s['nome'].upper(), s['data']]))} → {s['sem_venda']}")
+            continue
         if not s["zonas"]:
             errors.append(f"{s['nome']}: nenhuma zona encontrada")
             print("  ! nenhuma zona encontrada")
