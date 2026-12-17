@@ -76,7 +76,16 @@ def parse_title(page, alias):
 
 
 def read_session(url, alias):
-    page = fetch(url)
+    page, final = fetch(url, want_url=True)
+    if urlparse(final).path.rstrip("/") == "/vip":  # pré-venda: pede código de acesso
+        label, sort_key = "", (9999, 99, 99)
+        ts = re.search(r"_(\d{10})$", url.rstrip("/"))
+        if ts:
+            d = datetime.fromtimestamp(int(ts.group(1)), LISBON)
+            label, sort_key = f"{d.day} {MONTHS[d.month - 1]}", (d.year, d.month, d.day)
+        name = alias or url.split("/evento/")[1].split("/")[0].rsplit("-", 1)[0].replace("-", " ").title()
+        return {"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": [],
+                "sem_venda": "só em pré-venda com código, ainda sem venda ao público"}
     name, label, sort_key = parse_title(page, alias)
     zones = []
     for raw in ZONE_INFO_RE.findall(page):
