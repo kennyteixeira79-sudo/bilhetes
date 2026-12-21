@@ -33,4 +33,4 @@ lugares livres no mapa de cada sector; sectores sem mapa (plateia em pé, alguns
 
 A compra está atrás de uma fila Queue-it, que não é contornada. O script lê só a lista pública
 https://www.slbenfica.pt/pt-pt/bilhetes e indica o estado do jogo: "bilhetes à venda", "esgotado",
-"exclusivo a sócios…", ou "sem botão de compra" (os jogos esgotados deixam de ter o botão). Sem números.
+"exclusivo a sócios…", "mercado secundário" (só revenda de lugares libertados por sócios, que não se vê sem passar a fila), ou "sem botão de compra" (os jogos esgotados deixam de ter o botão). Sem números.

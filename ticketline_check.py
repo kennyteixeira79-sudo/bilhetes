@@ -138,7 +138,10 @@ def read_bol(url, alias):
 
 
 SLB_LIST = "https://www.slbenfica.pt/pt-pt/bilhetes"
-SLB_STATUS_RE = re.compile(r"<p>\s*((?:Temporariamente )?esgotado|Exclusivo a [^<]{3,60})\s*</p>", re.I)
+SLB_STATUS_RE = re.compile(r"<p>\s*((?:Temporariamente\s+)?esgotado|Exclusivo\s+a\s[^<]{3,60}|Por\s+iniciar|"
+                           r"Lugares\s+Reservados|Mercado\s+Secundário)\s*</p>", re.I)
+SLB_NOTES = {"mercado secundário": "mercado secundário: só há bilhetes se sócios libertarem lugares (ver à mão)",
+             "por iniciar": "venda ainda não começou"}
 
 
 def read_slb(url, alias):
@@ -162,8 +165,11 @@ def read_slb(url, alias):
             now = datetime.now(LISBON)
             year = now.year + (1 if mon < now.month else 0)
             sort_key, label = (year, mon, day), f"{day} {MONTHS[mon - 1]}"
-        st = SLB_STATUS_RE.findall(page[g - 300:i + 400] if g >= 0 else card)
-        note = st[-1].lower() if st else "bilhetes à venda"
+        pre = page[max(0, g - 3000):g] if g >= 0 else ""  # o estado vem logo antes do cartão do jogo
+        cut = max(pre.rfind('class="game-board'), pre.rfind('class="buttons-tickets"'))
+        st = SLB_STATUS_RE.findall((pre[cut:] if cut >= 0 else pre) + card)
+        status = re.sub(r"\s+", " ", st[-1]).lower() if st else ""
+        note = SLB_NOTES.get(status, status) if st else "bilhetes à venda"
     return {"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": [],
             "sem_venda": note, "emoji": "⚽"}
 
