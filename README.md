@@ -28,3 +28,9 @@ como novo documento (id = linha `DOC_ID:` da saída).
 Usa o link da página "Escolha do Sector" (`/Comprar/Bilhetes/<evento>/<sessão>/Sectores`). O script conta os
 lugares livres no mapa de cada sector; sectores sem mapa (plateia em pé, alguns balcões) só dizem
 "disponível" ou "esgotado". Zonas de camarotes e de mobilidade condicionada são ignoradas (EXCLUDE_ZONES_RE no script). No resumo, espetáculos com mais de 4 zonas aparecem como total de lugares contados.
+
+## SL Benfica (www.slbenfica.pt)
+
+A compra está atrás de uma fila Queue-it, que não é contornada. O script lê só a lista pública
+https://www.slbenfica.pt/pt-pt/bilhetes e indica o estado do jogo: "bilhetes à venda", "esgotado",
+"exclusivo a sócios…", ou "sem botão de compra" (os jogos esgotados deixam de ter o botão). Sem números.

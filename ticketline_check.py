@@ -137,7 +137,40 @@ def read_bol(url, alias):
             "data": label, "ordem": sort_key, "zonas": zones}
 
 
+SLB_LIST = "https://www.slbenfica.pt/pt-pt/bilhetes"
+SLB_STATUS_RE = re.compile(r"<p>\s*((?:Temporariamente )?esgotado|Exclusivo a [^<]{3,60})\s*</p>", re.I)
+
+
+def read_slb(url, alias):
+    """SL Benfica: a compra está atrás de uma fila Queue-it (não contornamos). Lê só o estado
+    do jogo na lista pública de bilhetes: à venda / esgotado / exclusivo a sócios."""
+    m = re.search(r"/(?:evento|event)/([A-Za-z0-9]+)", url)
+    if not m:
+        raise ValueError("link do Benfica não suportado")
+    ev = m.group(1).upper()
+    page = re.sub(r"<!--.*?-->", "", fetch(SLB_LIST), flags=re.S)
+    i = page.upper().find(f"/EVENT/{ev}\"")
+    name, label, sort_key = alias or "Benfica", "", (9999, 99, 99)
+    if i < 0:  # jogos esgotados aparecem sem o botão de compra (e sem o código do evento)
+        note = "sem botão de compra (provavelmente esgotado)"
+    else:
+        g = page.rfind('class="game-board', 0, i)
+        card = page[g:i + 400] if g >= 0 else page[i - 6000:i + 400]
+        d = re.findall(r"<h5><b>\w+ (\d{1,2}) (\w{3})", card)
+        if d and d[-1][1].lower() in MONTHS:
+            day, mon = int(d[-1][0]), MONTHS.index(d[-1][1].lower()) + 1
+            now = datetime.now(LISBON)
+            year = now.year + (1 if mon < now.month else 0)
+            sort_key, label = (year, mon, day), f"{day} {MONTHS[mon - 1]}"
+        st = SLB_STATUS_RE.findall(page[g - 300:i + 400] if g >= 0 else card)
+        note = st[-1].lower() if st else "bilhetes à venda"
+    return {"url": url, "nome": name, "data": label, "ordem": sort_key, "zonas": [],
+            "sem_venda": note, "emoji": "⚽"}
+
+
 def expand(url, alias):
+    if urlparse(url).netloc == "www.slbenfica.pt":
+        return [read_slb(url, alias)]
     if urlparse(url).netloc == "www.bol.pt":
         return [read_bol(url, alias)]
     if urlparse(url).netloc != "www.ticketline.pt":
@@ -220,7 +253,7 @@ def main(argv):
         print(f"\n{s['nome']} | {s['data']}\n  {s['url']}")
         if s.get("sem_venda"):
             print(f"  {s['sem_venda']}")
-            blocks.append(f"🎸 {' '.join(filter(None, [s['nome'].upper(), s['data']]))} → {s['sem_venda']}")
+            blocks.append(f"{s.get('emoji', '🎸')} {' '.join(filter(None, [s['nome'].upper(), s['data']]))} → {s['sem_venda']}")
             continue
         if not s["zonas"]:
             errors.append(f"{s['nome']}: nenhuma zona encontrada")
