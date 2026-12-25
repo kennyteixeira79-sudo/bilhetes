@@ -212,6 +212,24 @@ def show_key(s):
     return s.get("chave") or session_key(s["url"])
 
 
+def read_previous_file(raw):
+    """Aceita o relatório anterior como documento simples, embrulhado em {"data": ...},
+    ou como exportação de uma consulta à base de dados (um JSON por linha): usa o mais recente."""
+    docs = []
+    for chunk in ([raw] if raw.lstrip().startswith("{") and "\n{" not in raw.strip() else raw.splitlines()):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            d = json.loads(chunk)
+        except json.JSONDecodeError:
+            continue
+        d = d.get("data", d) if isinstance(d, dict) else None
+        if isinstance(d, dict) and d.get("quando") and isinstance(d.get("sessoes"), dict):
+            docs.append(d)
+    return max(docs, key=lambda d: d["quando"]) if docs else None
+
+
 def load_previous():
     try:
         hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
@@ -219,7 +237,7 @@ def load_previous():
         hist = []
     prev = hist[-1] if hist else None
     try:
-        prev = json.loads(PREVIOUS_FILE.read_text(encoding="utf-8")) or prev
+        prev = read_previous_file(PREVIOUS_FILE.read_text(encoding="utf-8")) or prev
     except FileNotFoundError:
         pass
     if prev:  # aceita registos antigos indexados pelo URL
